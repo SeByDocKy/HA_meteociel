@@ -51,6 +51,8 @@ an explicit message.
 ## Installation
 
 Requirements: Home Assistant 2024.12 or newer, and [HACS](https://hacs.xyz/) installed.
+The integration icon (shipped in `custom_components/meteociel/brand/`) is displayed from
+Home Assistant 2026.3 onwards; older versions simply show a placeholder.
 
 ### HACS (recommended)
 

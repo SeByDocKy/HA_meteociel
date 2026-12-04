@@ -9,5 +9,5 @@
   "issue_tracker": "https://github.com/SeByDocKy/HA_meteociel/issues",
   "loggers": ["custom_components.meteociel"],
   "requirements": ["beautifulsoup4>=4.12.0"],
-  "version": "0.1.2"
+  "version": "1.0.3"
 }

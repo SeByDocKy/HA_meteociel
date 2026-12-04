@@ -44,4 +44,10 @@ USER_AGENT: Final = "HomeAssistant-Meteociel (+https://github.com/SeByDocKy/HA_m
 SENSOR_SOLAR_NOW: Final = "solar_factor"
 SENSOR_SOLAR_TODAY: Final = "solar_factor_today"
 SENSOR_SOLAR_TOMORROW: Final = "solar_factor_tomorrow"
-SENSOR_KEYS: Final = (SENSOR_SOLAR_NOW, SENSOR_SOLAR_TODAY, SENSOR_SOLAR_TOMORROW)
+SENSOR_LAST_UPDATE: Final = "last_update"
+SENSOR_KEYS: Final = (
+    SENSOR_SOLAR_NOW,
+    SENSOR_SOLAR_TODAY,
+    SENSOR_SOLAR_TOMORROW,
+    SENSOR_LAST_UPDATE,
+)

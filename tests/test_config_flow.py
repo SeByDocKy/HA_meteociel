@@ -80,7 +80,9 @@ async def test_full_flow_with_city_choice(hass: HomeAssistant) -> None:
         assert len(resp[state.entity_id]["forecast"]) == 16
 
         sensors = hass.states.async_entity_ids("sensor")
-        assert len(sensors) == 6, sensors
+        assert len(sensors) == 8, sensors
+        last = hass.states.get("sensor.meteociel_saint_martin_65000_gfs_derniere_mise_a_jour")
+        assert last is not None and last.state not in ("unknown", "unavailable"), sensors
         now_s = hass.states.get("sensor.meteociel_saint_martin_65000_gfs_coefficient_solaire")
         assert now_s is not None, sensors
         assert float(now_s.state) in (1.0, 0.2)
@@ -103,7 +105,7 @@ async def test_full_flow_with_city_choice(hass: HomeAssistant) -> None:
         assert result["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
         assert len(hass.states.async_entity_ids("weather")) == 1
-        assert len(hass.states.async_entity_ids("sensor")) == 3
+        assert len(hass.states.async_entity_ids("sensor")) == 4
 
 
 async def test_flow_by_id_and_errors(hass: HomeAssistant) -> None:
@@ -179,3 +181,39 @@ async def test_trends_six_hour_rows_toulon(hass: HomeAssistant, freezer) -> None
         await coordinator.async_refresh()
         await hass.async_block_till_done()
         assert hass.states.get(f"{base}_aujourd_hui").state == today.state
+
+
+async def test_periodic_refresh_updates_last_update(hass: HomeAssistant, freezer) -> None:
+    """The source page is fetched again after the scan interval."""
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    calls = 0
+
+    async def fetch(self, source, *args):
+        nonlocal calls
+        calls += 1
+        return _rows()
+
+    search = AsyncMock(return_value=CitySearchResult(city=City("1", "toulon.htm", "toulon")))
+    with (
+        patch(f"{CLIENT}.search_city", search),
+        patch(f"{CLIENT}.fetch_forecast", fetch),
+        patch("custom_components.meteociel.asyncio.sleep", AsyncMock()),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"city_name": "Toulon"})
+        await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"sources": ["gfs"], "scan_interval": 30})
+        await hass.async_block_till_done()
+        entity = "sensor.meteociel_toulon_gfs_derniere_mise_a_jour"
+        first = hass.states.get(entity).state
+        before = calls
+
+        freezer.tick(timedelta(minutes=31))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+        assert calls == before + 1
+        assert hass.states.get(entity).state != first

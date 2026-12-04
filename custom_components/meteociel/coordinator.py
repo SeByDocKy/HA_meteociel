@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -55,6 +55,7 @@ class MeteocielCoordinator(DataUpdateCoordinator[list[ForecastRow]]):
             entry_type=DeviceEntryType.SERVICE,
             configuration_url=f"{BASE_URL}/previsions/{self.city_id}/{self.slug}",
         )
+        self.last_fetch: datetime | None = None
         minutes = entry.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
         super().__init__(
             hass,
@@ -98,6 +99,15 @@ class MeteocielCoordinator(DataUpdateCoordinator[list[ForecastRow]]):
                 f"Cannot read {self.label} forecast at {self.url} "
                 f"(model not available for this city, or page layout changed): {err}"
             ) from err
+        self.last_fetch = dt_util.utcnow()
+        _LOGGER.debug(
+            "%s %s: %d rows from %s to %s",
+            self.city_id,
+            self.source,
+            len(rows),
+            rows[0].time.isoformat(),
+            rows[-1].time.isoformat(),
+        )
         return self._keep_past_rows_of_today(rows)
 
     def _keep_past_rows_of_today(self, rows: list[ForecastRow]) -> list[ForecastRow]:

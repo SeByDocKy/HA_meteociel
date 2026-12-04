@@ -6,7 +6,13 @@ import math
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from homeassistant.components.sensor import RestoreSensor, SensorStateClass
+from homeassistant.components.sensor import (
+    RestoreSensor,
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.sun import get_astral_location
@@ -18,6 +24,7 @@ from .api import ForecastRow
 from .conditions import solar_factor
 from .const import (
     ATTRIBUTION,
+    SENSOR_LAST_UPDATE,
     SENSOR_SOLAR_NOW,
     SENSOR_SOLAR_TODAY,
     SENSOR_SOLAR_TOMORROW,
@@ -37,11 +44,42 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Create the solar factor sensors of every source."""
-    async_add_entities(
-        MeteocielSolarSensor(coordinator, key)
-        for coordinator in entry.runtime_data.values()
-        for key in NAMES
-    )
+    entities: list[SensorEntity] = []
+    for coordinator in entry.runtime_data.values():
+        entities.extend(MeteocielSolarSensor(coordinator, key) for key in NAMES)
+        entities.append(MeteocielLastUpdateSensor(coordinator))
+    async_add_entities(entities)
+
+
+class MeteocielLastUpdateSensor(CoordinatorEntity[MeteocielCoordinator], SensorEntity):
+    """Time of the last successful download of the source page (diagnostic)."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:update"
+
+    def __init__(self, coordinator: MeteocielCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = (
+            f"{coordinator.city_id}_{coordinator.source}_{SENSOR_LAST_UPDATE}"
+        )
+        self._attr_name = f"{coordinator.label} dernière mise à jour"
+        self._attr_device_info = coordinator.device_info
+
+    @property
+    def native_value(self) -> datetime | None:
+        return self.coordinator.last_fetch
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        rows = self.coordinator.data or []
+        return {
+            "source_url": self.coordinator.url,
+            "rows": len(rows),
+            "first_row": rows[0].time.isoformat() if rows else None,
+            "last_row": rows[-1].time.isoformat() if rows else None,
+        }
 
 
 def _row_factor(row: ForecastRow) -> float | None:

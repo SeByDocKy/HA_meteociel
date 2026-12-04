@@ -289,7 +289,11 @@ class MeteocielClient:
                 url,
                 params=params,
                 timeout=REQUEST_TIMEOUT,
-                headers={"User-Agent": USER_AGENT},
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Cache-Control": "no-cache",
+                    "Pragma": "no-cache",
+                },
             ) as resp:
                 if resp.status >= 400:
                     raise MeteocielConnectionError(f"HTTP {resp.status} for {url}")
