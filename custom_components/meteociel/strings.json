@@ -18,7 +18,7 @@
       },
       "sources": {
         "title": "Forecast sources for {city}",
-        "description": "Select one or more sources. Each one creates a weather entity. \"Trends\" gives 10 days with a 6-hour step; the models give about 3 days. Regional models (AROME, WRF, ICON-D2...) only cover part of the world.",
+        "description": "Select one or more sources. Each one creates a weather entity. \"Trends\" gives 10 days (GFS for the first 3 days, then the 6-hour trends); the models give about 2 to 3 days. Regional models (AROME, WRF, ICON-D2...) only cover part of the world.",
         "data": {
           "sources": "Sources (trends and/or models)",
           "scan_interval": "Refresh interval"

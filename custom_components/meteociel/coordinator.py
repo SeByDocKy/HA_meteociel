@@ -26,6 +26,7 @@ from .const import (
     CONF_SCAN_INTERVAL,
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
+    SOURCE_TRENDS,
     SOURCES,
 )
 
@@ -47,6 +48,11 @@ class MeteocielCoordinator(DataUpdateCoordinator[list[ForecastRow]]):
         self.city_id: str = entry.data[CONF_CITY_ID]
         self.slug: str = entry.data[CONF_CITY_SLUG]
         self.url = source_url(source, self.city_id, self.slug)
+        # "Tendances" only covers D+3..D+10: it is completed with the first
+        # three days of the GFS "prévisions" page it follows on from.
+        self.base_url = (
+            source_url("gfs", self.city_id, self.slug) if source == SOURCE_TRENDS else None
+        )
         self.device_info = DeviceInfo(
             identifiers={(DOMAIN, self.city_id)},
             name=f"Météociel {entry.data.get(CONF_CITY_NAME, entry.title)}",
@@ -76,6 +82,8 @@ class MeteocielCoordinator(DataUpdateCoordinator[list[ForecastRow]]):
         if not rows:
             return None
         now = dt_util.now()
+        if rows[0].time - now > timedelta(hours=6):
+            return None  # data does not cover the present (e.g. trends only)
         current = rows[0]
         for row in rows:
             if row.time > now:
@@ -83,10 +91,10 @@ class MeteocielCoordinator(DataUpdateCoordinator[list[ForecastRow]]):
             current = row
         return current
 
-    async def _async_update_data(self) -> list[ForecastRow]:
+    async def _fetch(self, source: str) -> list[ForecastRow]:
         try:
-            rows = await self.client.fetch_forecast(
-                self.source,
+            return await self.client.fetch_forecast(
+                source,
                 self.city_id,
                 self.slug,
                 dt_util.get_default_time_zone(),
@@ -96,9 +104,21 @@ class MeteocielCoordinator(DataUpdateCoordinator[list[ForecastRow]]):
             raise UpdateFailed(f"Météociel unreachable: {err}") from err
         except MeteocielParseError as err:
             raise UpdateFailed(
-                f"Cannot read {self.label} forecast at {self.url} "
+                f"Cannot read {SOURCES[source][1]} forecast at "
+                f"{source_url(source, self.city_id, self.slug)} "
                 f"(model not available for this city, or page layout changed): {err}"
             ) from err
+
+    async def _async_update_data(self) -> list[ForecastRow]:
+        rows = await self._fetch(self.source)
+        if self.source == SOURCE_TRENDS:
+            try:
+                head = await self._fetch("gfs")
+            except UpdateFailed as err:
+                _LOGGER.warning("Trends shown without the first 3 days: %s", err)
+            else:
+                if head:
+                    rows = head + [r for r in rows if r.time > head[-1].time]
         self.last_fetch = dt_util.utcnow()
         _LOGGER.debug(
             "%s %s: %d rows from %s to %s",

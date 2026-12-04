@@ -18,7 +18,7 @@
       },
       "sources": {
         "title": "Sources de prévision pour {city}",
-        "description": "Choisissez une ou plusieurs sources ; chacune crée une entité météo. « Tendances » donne 10 jours au pas de 6 h ; les modèles donnent environ 3 jours. Les modèles régionaux (AROME, WRF, ICON-D2…) ne couvrent qu'une partie du monde.",
+        "description": "Choisissez une ou plusieurs sources ; chacune crée une entité météo. « Tendances » donne 10 jours (GFS sur les 3 premiers jours, puis les tendances au pas de 6 h) ; les modèles donnent environ 2 à 3 jours. Les modèles régionaux (AROME, WRF, ICON-D2…) ne couvrent qu'une partie du monde.",
         "data": {
           "sources": "Sources (tendances et/ou modèles)",
           "scan_interval": "Intervalle de rafraîchissement"

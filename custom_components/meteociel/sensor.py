@@ -94,7 +94,7 @@ class MeteocielSolarSensor(CoordinatorEntity[MeteocielCoordinator], RestoreSenso
     _attr_icon = "mdi:solar-power-variant"
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_suggested_display_precision = 2
-    _unrecorded_attributes = frozenset({"forecast", "rows"})
+    _unrecorded_attributes = frozenset({"forecast", "rows", "daily"})
 
     def __init__(self, coordinator: MeteocielCoordinator, key: str) -> None:
         super().__init__(coordinator)
@@ -212,4 +212,12 @@ class MeteocielSolarSensor(CoordinatorEntity[MeteocielCoordinator], RestoreSenso
                 ],
             }
         day = self._target_day()
-        return {"date": day.isoformat(), "rows": self._daily_factor(day)[1]}
+        attrs: dict[str, Any] = {"date": day.isoformat(), "rows": self._daily_factor(day)[1]}
+        if self._key == SENSOR_SOLAR_TODAY:
+            days = sorted({r.time.date() for r in (self.coordinator.data or [])})
+            attrs["daily"] = [
+                {"date": d.isoformat(), "solar_factor": self._daily_factor(d)[0]}
+                for d in days
+                if d >= day
+            ]
+        return attrs

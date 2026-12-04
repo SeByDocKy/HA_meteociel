@@ -31,7 +31,7 @@ daily forecasts, so you can compare models side by side.
 
 | Key         | Source                 | Coverage                |
 |-------------|------------------------|-------------------------|
-| `trends`    | Tendances              | Global, ~10 days, 6 h   |
+| `trends`    | Tendances              | Global, 10 days (see below) |
 | `gfs`       | GFS                    | Global, 25 km           |
 | `wrf`       | WRF                    | Western Europe, 5 km    |
 | `wrf-1h`    | WRF (1 h step)         | Western Europe, 5 km    |
@@ -40,6 +40,11 @@ daily forecasts, so you can compare models side by side.
 | `arpege-1h` | ARPEGE (1 h step)      | Europe, 10 km           |
 | `iconeu`    | ICON-EU                | Europe, 7 km            |
 | `icond2`    | ICON-D2                | Central Europe, 2.2 km  |
+
+**Trends (10 days)**: Météociel's "tendances" page only covers **D+3 to D+10** (4 steps a day:
+01:00, 07:00, 13:00, 19:00), as a follow-up of the 3-day GFS "prévisions" page. The `trends`
+source therefore reads both pages and joins them: GFS for D to D+3, then the trends up to
+D+10, giving one continuous 10-day forecast (and valid "now", today and tomorrow values).
 
 The time step and range are whatever Météociel publishes for the city: the parser reads every
 row of the table, so fine models with an hourly table (ICON-EU, ICON-D2, AROME-1h…) give hourly
@@ -142,6 +147,8 @@ integration matches them (they also appear as-is in the `description` attribute)
 
 The scale lives in `SOLAR_FACTOR_RULES` (`conditions.py`) and is easy to tune.
 
+- The **today** sensor also has a `daily` attribute: the factor of every day available
+  (up to D+10 with the trends source), handy to anticipate a run of grey days.
 - The **current** sensor exposes a `forecast` attribute (one entry per upcoming row with
   `datetime`, `description`, `solar_factor`), not stored by the recorder.
 - The **today / tomorrow** sensors average the rows of the day, each weighted by

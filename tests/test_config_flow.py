@@ -128,29 +128,31 @@ async def test_flow_by_id_and_errors(hass: HomeAssistant) -> None:
 
 
 async def test_trends_six_hour_rows_toulon(hass: HomeAssistant, freezer) -> None:
-    """6-hour trends in Toulon, late afternoon in December (issue: unknown sensors)."""
+    """Trends page = D+3..D+10 only; GFS supplies the first 3 days (Toulon, December)."""
     await hass.config.async_update(
         latitude=43.12, longitude=5.93, time_zone="Europe/Paris"
     )
     tz = dt_util.get_default_time_zone()
     freezer.move_to(datetime(2026, 12, 4, 18, 22, tzinfo=tz))
-    first_fetch = True
+    evening = False
 
-    def make(start_day, hours):
-        rows = []
-        for day in range(start_day, 9):
-            for h in hours if day == start_day else (1, 7, 13, 19):
-                rows.append(ForecastRow(time=datetime(2026, 12, day, h, tzinfo=tz),
-                                        temperature=12, precipitation=0.0,
-                                        description="Peu nuageux" if h == 13 else "Couvert"))
+    def row(day, h, desc):
+        return ForecastRow(time=datetime(2026, 12, day, h, tzinfo=tz), temperature=12,
+                           precipitation=0.0, description=desc)
+
+    def gfs_rows():
+        first_hours = (19, 22) if evening else (7, 10, 13, 16, 19, 22)
+        rows = [row(4, h, "Ciel clair") for h in first_hours]
+        rows += [row(d, h, "Peu nuageux" if h == 13 else "Couvert")
+                 for d in (5, 6) for h in range(1, 23, 3)]
+        rows += [row(7, h, "Couvert") for h in (1, 4, 7, 10, 13)]
         return rows
 
+    def trends_rows():  # D+3 .. D+10, 6-hour step
+        return [row(d, h, "Mitigé") for d in range(7, 15) for h in (1, 7, 13, 19)]
+
     async def fetch(self, source, *args):
-        nonlocal first_fetch
-        if first_fetch:  # morning page still had today's daytime rows
-            first_fetch = False
-            return make(4, (7, 13, 19))
-        return make(4, (19,))  # evening page: only 19:00 left for today
+        return gfs_rows() if source == "gfs" else trends_rows()
 
     search = AsyncMock(return_value=CitySearchResult(city=City("1", "toulon.htm", "toulon")))
     with (
@@ -162,22 +164,37 @@ async def test_trends_six_hour_rows_toulon(hass: HomeAssistant, freezer) -> None
             DOMAIN, context={"source": config_entries.SOURCE_USER})
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"city_name": "Toulon"})
-        # validation consumed the first fetch; setup gets the full-day page next
-        first_fetch = True
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"sources": ["trends"], "scan_interval": 30})
         await hass.async_block_till_done()
 
-        base = "sensor.meteociel_toulon_tendances_10_jours_coefficient_solaire"
-        today = hass.states.get(f"{base}_aujourd_hui")
-        tomorrow = hass.states.get(f"{base}_demain")
-        assert tomorrow.state not in ("unknown", "unavailable"), tomorrow
-        assert 0.25 < float(tomorrow.state) < 0.8
-        assert today.state not in ("unknown", "unavailable"), today
-
-        # Evening refresh: page lost today's 07:00 and 13:00 -> value kept
         entry = hass.config_entries.async_entries(DOMAIN)[0]
         coordinator = entry.runtime_data["trends"]
+        times = [r.time for r in coordinator.data]
+        assert times == sorted(times) and len(set(times)) == len(times)
+        assert times[0].day == 4 and times[-1].day == 14  # continuous D..D+10
+        # trends rows only after the last GFS row (Dec 7 13:00)
+        assert all(r.description == "Mitigé" for r in coordinator.data
+                   if r.time > datetime(2026, 12, 7, 13, tzinfo=tz))
+
+        base = "sensor.meteociel_toulon_tendances_10_jours_coefficient_solaire"
+        assert hass.states.get(base).state not in ("unknown", "unavailable")
+        today = hass.states.get(f"{base}_aujourd_hui")
+        tomorrow = hass.states.get(f"{base}_demain")
+        assert float(today.state) == 1.0, today
+        assert 0.25 < float(tomorrow.state) < 0.8, tomorrow
+        daily = today.attributes["daily"]
+        assert [d["date"] for d in daily][-1] == "2026-12-14"
+        assert all(d["solar_factor"] is not None for d in daily[1:])
+
+        weather = hass.states.get("weather.meteociel_toulon_tendances_10_jours")
+        resp = await hass.services.async_call(
+            "weather", "get_forecasts", {"entity_id": weather.entity_id, "type": "daily"},
+            blocking=True, return_response=True)
+        assert len(resp[weather.entity_id]["forecast"]) == 11
+
+        # Evening refresh: GFS page lost today's daytime rows -> value kept
+        evening = True
         await coordinator.async_refresh()
         await hass.async_block_till_done()
         assert hass.states.get(f"{base}_aujourd_hui").state == today.state

@@ -138,6 +138,7 @@ class MeteocielWeather(SingleCoordinatorWeatherEntity[MeteocielCoordinator]):
         return {
             "source": self.coordinator.source,
             "source_url": self.coordinator.url,
+            "base_url": self.coordinator.base_url,
             "description": row.description if row else None,
             "icon_name": row.icon if row else None,
             "solar_factor": (
