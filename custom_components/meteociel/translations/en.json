@@ -1,0 +1,57 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Météociel city",
+        "description": "Enter the city name (e.g. `Toulon` or `Toulouse (31000)`) and/or its Météociel id. The id is the number in the forecast URL: meteociel.fr/previsions/**10979**/toulouse.htm. If both are given, the id wins.",
+        "data": {
+          "city_name": "City name",
+          "city_id": "Météociel city id"
+        }
+      },
+      "pick_city": {
+        "title": "Several cities match",
+        "description": "Pick the right city.",
+        "data": {
+          "city": "City"
+        }
+      },
+      "sources": {
+        "title": "Forecast sources for {city}",
+        "description": "Select one or more sources. Each one creates a weather entity. \"Trends\" gives 10 days with a 6-hour step; the models give about 3 days. Regional models (AROME, WRF, ICON-D2...) only cover part of the world.",
+        "data": {
+          "sources": "Sources (trends and/or models)",
+          "scan_interval": "Refresh interval"
+        }
+      }
+    },
+    "error": {
+      "missing_city": "Enter a city name or a city id.",
+      "invalid_city_id": "The city id must be a number.",
+      "city_not_found": "No Météociel city matches this search.",
+      "cannot_connect": "Cannot reach meteociel.fr.",
+      "no_source": "Select at least one source.",
+      "source_unavailable": "Not available for this city: {sources}"
+    },
+    "abort": {
+      "already_configured": "This city is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Forecast sources for {city}",
+        "description": "Select one or more sources. Each one creates a weather entity.",
+        "data": {
+          "sources": "Sources (trends and/or models)",
+          "scan_interval": "Refresh interval"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot reach meteociel.fr.",
+      "no_source": "Select at least one source.",
+      "source_unavailable": "Not available for this city: {sources}"
+    }
+  }
+}

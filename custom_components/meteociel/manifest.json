@@ -1,0 +1,13 @@
+{
+  "domain": "meteociel",
+  "name": "Météociel",
+  "codeowners": ["@SeByDocKy"],
+  "config_flow": true,
+  "documentation": "https://github.com/SeByDocKy/HA_meteociel",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/SeByDocKy/HA_meteociel/issues",
+  "loggers": ["custom_components.meteociel"],
+  "requirements": ["beautifulsoup4>=4.12.0"],
+  "version": "0.1.0"
+}

@@ -1,0 +1,57 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Ville Météociel",
+        "description": "Saisissez le nom de la ville (ex. `Toulon` ou `Toulouse (31000)`) et/ou son identifiant Météociel. L'identifiant est le nombre dans l'URL des prévisions : meteociel.fr/previsions/**10979**/toulouse.htm. Si les deux sont renseignés, l'identifiant est prioritaire.",
+        "data": {
+          "city_name": "Nom de la ville",
+          "city_id": "Identifiant Météociel (city_id)"
+        }
+      },
+      "pick_city": {
+        "title": "Plusieurs villes correspondent",
+        "description": "Choisissez la bonne ville.",
+        "data": {
+          "city": "Ville"
+        }
+      },
+      "sources": {
+        "title": "Sources de prévision pour {city}",
+        "description": "Choisissez une ou plusieurs sources ; chacune crée une entité météo. « Tendances » donne 10 jours au pas de 6 h ; les modèles donnent environ 3 jours. Les modèles régionaux (AROME, WRF, ICON-D2…) ne couvrent qu'une partie du monde.",
+        "data": {
+          "sources": "Sources (tendances et/ou modèles)",
+          "scan_interval": "Intervalle de rafraîchissement"
+        }
+      }
+    },
+    "error": {
+      "missing_city": "Saisissez un nom de ville ou un identifiant.",
+      "invalid_city_id": "L'identifiant doit être un nombre.",
+      "city_not_found": "Aucune ville Météociel ne correspond à cette recherche.",
+      "cannot_connect": "Impossible de joindre meteociel.fr.",
+      "no_source": "Choisissez au moins une source.",
+      "source_unavailable": "Non disponible pour cette ville : {sources}"
+    },
+    "abort": {
+      "already_configured": "Cette ville est déjà configurée."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Sources de prévision pour {city}",
+        "description": "Choisissez une ou plusieurs sources ; chacune crée une entité météo.",
+        "data": {
+          "sources": "Sources (tendances et/ou modèles)",
+          "scan_interval": "Intervalle de rafraîchissement"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de joindre meteociel.fr.",
+      "no_source": "Choisissez au moins une source.",
+      "source_unavailable": "Non disponible pour cette ville : {sources}"
+    }
+  }
+}
