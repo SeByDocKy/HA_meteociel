@@ -122,18 +122,21 @@ response_variable: forecast
 
 Each forecast row gets a sunshine weight from its Météociel pictogram:
 
-| Pictogram label (examples)            | Factor |
-|---------------------------------------|--------|
-| Ciel clair / ensoleillé               | 1.00   |
-| Peu nuageux / voilé                   | 0.80   |
-| Mitigé / éclaircies / variable        | 0.60   |
-| Nuageux                               | 0.45   |
-| Averses                               | 0.35   |
-| Brouillard / brume                    | 0.30   |
-| Couvert / très nuageux                | 0.25   |
-| Pluie                                 | 0.20   |
-| Pluie forte, neige                    | 0.15   |
-| Orage, grêle                          | 0.10   |
+| Weather                               | Météociel label (French)          | Factor |
+|---------------------------------------|-----------------------------------|--------|
+| Clear sky / sunny                     | Ciel clair / ensoleillé           | 1.00   |
+| Few clouds / hazy                     | Peu nuageux / voilé               | 0.80   |
+| Mixed / sunny spells / variable       | Mitigé / éclaircies / variable    | 0.60   |
+| Cloudy                                | Nuageux                           | 0.45   |
+| Showers                               | Averses                           | 0.35   |
+| Fog / mist                            | Brouillard / brume                | 0.30   |
+| Overcast / very cloudy                | Couvert / très nuageux            | 0.25   |
+| Rain                                  | Pluie                             | 0.20   |
+| Heavy rain, snow                      | Pluie forte, neige                | 0.15   |
+| Thunderstorm, hail                    | Orage, grêle                      | 0.10   |
+
+Météociel publishes the labels in French only; they are kept in the table because the
+integration matches them (they also appear as-is in the `description` attribute).
 
 The scale lives in `SOLAR_FACTOR_RULES` (`conditions.py`) and is easy to tune.
 
