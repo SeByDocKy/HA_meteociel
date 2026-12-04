@@ -93,7 +93,7 @@ async def test_full_flow_with_city_choice(hass: HomeAssistant) -> None:
             "sensor.meteociel_saint_martin_65000_gfs_coefficient_solaire_demain")
         # rows alternate clear (1.0) / light rain (0.2): weighted mean in between
         assert 0.2 < float(tomorrow.state) < 1.0, tomorrow
-        assert all(r["weight"] > 0 for r in tomorrow.attributes["rows"])
+        assert any(r["weight"] > 0 for r in tomorrow.attributes["rows"])
 
         # Options: drop trends -> entity removed
         entry = hass.config_entries.async_entries(DOMAIN)[0]
@@ -123,3 +123,59 @@ async def test_flow_by_id_and_errors(hass: HomeAssistant) -> None:
             result["flow_id"], {"sources": ["trends"], "scan_interval": 30})
         assert result["type"] is FlowResultType.CREATE_ENTRY
         assert result["title"] == "Toulouse"
+
+
+async def test_trends_six_hour_rows_toulon(hass: HomeAssistant, freezer) -> None:
+    """6-hour trends in Toulon, late afternoon in December (issue: unknown sensors)."""
+    await hass.config.async_update(
+        latitude=43.12, longitude=5.93, time_zone="Europe/Paris"
+    )
+    tz = dt_util.get_default_time_zone()
+    freezer.move_to(datetime(2026, 12, 4, 18, 22, tzinfo=tz))
+    first_fetch = True
+
+    def make(start_day, hours):
+        rows = []
+        for day in range(start_day, 9):
+            for h in hours if day == start_day else (1, 7, 13, 19):
+                rows.append(ForecastRow(time=datetime(2026, 12, day, h, tzinfo=tz),
+                                        temperature=12, precipitation=0.0,
+                                        description="Peu nuageux" if h == 13 else "Couvert"))
+        return rows
+
+    async def fetch(self, source, *args):
+        nonlocal first_fetch
+        if first_fetch:  # morning page still had today's daytime rows
+            first_fetch = False
+            return make(4, (7, 13, 19))
+        return make(4, (19,))  # evening page: only 19:00 left for today
+
+    search = AsyncMock(return_value=CitySearchResult(city=City("1", "toulon.htm", "toulon")))
+    with (
+        patch(f"{CLIENT}.search_city", search),
+        patch(f"{CLIENT}.fetch_forecast", fetch),
+        patch("custom_components.meteociel.asyncio.sleep", AsyncMock()),
+    ):
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": config_entries.SOURCE_USER})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"city_name": "Toulon"})
+        # validation consumed the first fetch; setup gets the full-day page next
+        first_fetch = True
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"sources": ["trends"], "scan_interval": 30})
+        await hass.async_block_till_done()
+
+        base = "sensor.meteociel_toulon_tendances_10_jours_coefficient_solaire"
+        today = hass.states.get(f"{base}_aujourd_hui")
+        tomorrow = hass.states.get(f"{base}_demain")
+        assert tomorrow.state not in ("unknown", "unavailable"), tomorrow
+        assert 0.25 < float(tomorrow.state) < 0.8
+        assert today.state not in ("unknown", "unavailable"), today
+
+        # Evening refresh: page lost today's 07:00 and 13:00 -> value kept
+        entry = hass.config_entries.async_entries(DOMAIN)[0]
+        coordinator = entry.runtime_data["trends"]
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        assert hass.states.get(f"{base}_aujourd_hui").state == today.state

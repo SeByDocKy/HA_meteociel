@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import math
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.components.sensor import RestoreSensor, SensorStateClass
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.sun import get_astral_location
@@ -48,7 +48,7 @@ def _row_factor(row: ForecastRow) -> float | None:
     return solar_factor(row.description, row.icon, row.precipitation)
 
 
-class MeteocielSolarSensor(CoordinatorEntity[MeteocielCoordinator], SensorEntity):
+class MeteocielSolarSensor(CoordinatorEntity[MeteocielCoordinator], RestoreSensor):
     """Sunshine weight: 1.0 = clear sky, 0.1 = storm / heavy overcast."""
 
     _attr_attribution = ATTRIBUTION
@@ -65,41 +65,43 @@ class MeteocielSolarSensor(CoordinatorEntity[MeteocielCoordinator], SensorEntity
         self._attr_name = f"{coordinator.label} {NAMES[key]}"
         self._attr_device_info = coordinator.device_info
 
+    async def async_added_to_hass(self) -> None:
+        """Restore the last daily value (used if the page no longer has the day)."""
+        await super().async_added_to_hass()
+        self._restored: tuple[str, float] | None = None
+        if self._key == SENSOR_SOLAR_NOW:
+            return
+        last_state = await self.async_get_last_state()
+        last_data = await self.async_get_last_sensor_data()
+        if last_state and last_data and last_data.native_value is not None:
+            if restored_date := last_state.attributes.get("date"):
+                self._restored = (restored_date, float(last_data.native_value))
+
     # -- daily value ------------------------------------------------------ #
 
     def _daily_factor(self, day: date) -> tuple[float | None, list[dict[str, Any]]]:
-        """Mean factor over the day, weighted by sin(sun elevation) x row duration.
+        """Mean factor over the day, weighted by the sunshine each row covers.
 
-        Night rows get no weight, and a cloudy noon counts more than a cloudy
-        early morning, which is what matters for PV production.
+        Each row is taken to represent the interval centred on its time and
+        half-way to its neighbours (so a 6-hour "tendances" row at 13:00 covers
+        10:00-16:00). Its weight is the integral of sin(sun elevation) over
+        that interval: night counts for nothing, a cloudy noon counts more than
+        a cloudy early morning, and a 3-hour row weighs more than an hourly one.
         """
         location, _ = get_astral_location(self.hass)
         total = weight_sum = 0.0
         details: list[dict[str, Any]] = []
-        all_rows = self.coordinator.data or []
-        for index, row in enumerate(all_rows):
+        rows = self.coordinator.data or []
+        for index, row in enumerate(rows):
             if row.time.date() != day:
                 continue
+            before = row.time - rows[index - 1].time if index > 0 else None
+            after = rows[index + 1].time - row.time if index + 1 < len(rows) else None
+            before = before or after or timedelta(hours=1)
+            after = after or before
+            start, end = row.time - before / 2, row.time + after / 2
+            weight = self._sunshine(location, start, end)
             factor = _row_factor(row)
-            # Duration covered by the row (time to the next one), so that a
-            # 3-hour row weighs three times an hourly one when a model mixes
-            # steps (e.g. hourly then 3-hourly further out).
-            if index + 1 < len(all_rows):
-                step = all_rows[index + 1].time - row.time
-            elif index > 0:
-                step = row.time - all_rows[index - 1].time
-            else:
-                step = timedelta(hours=1)
-            hours = max(step.total_seconds() / 3600, 0.0)
-            try:
-                elevation = location.solar_elevation(dt_util.as_utc(row.time + step / 2))
-            except ValueError:
-                elevation = 0.0
-            weight = max(0.0, math.sin(math.radians(elevation))) * hours
-            if factor is None or weight <= 0:
-                continue
-            total += factor * weight
-            weight_sum += weight
             details.append(
                 {
                     "datetime": row.time.isoformat(),
@@ -108,9 +110,28 @@ class MeteocielSolarSensor(CoordinatorEntity[MeteocielCoordinator], SensorEntity
                     "weight": round(weight, 3),
                 }
             )
+            if factor is None or weight <= 0:
+                continue
+            total += factor * weight
+            weight_sum += weight
         if weight_sum == 0:
             return None, details
         return round(total / weight_sum, 3), details
+
+    @staticmethod
+    def _sunshine(location: Any, start: datetime, end: datetime) -> float:
+        """Integral of max(0, sin(elevation)) over [start, end], in hours."""
+        step = timedelta(minutes=15)
+        total = 0.0
+        t = start + step / 2
+        while t < end:
+            try:
+                elevation = location.solar_elevation(dt_util.as_utc(t))
+            except ValueError:
+                elevation = 0.0
+            total += max(0.0, math.sin(math.radians(elevation))) * 0.25
+            t += step
+        return total
 
     # -- state ------------------------------------------------------------ #
 
@@ -119,10 +140,19 @@ class MeteocielSolarSensor(CoordinatorEntity[MeteocielCoordinator], SensorEntity
         if self._key == SENSOR_SOLAR_NOW:
             row = self.coordinator.current_row()
             return _row_factor(row) if row else None
+        day = self._target_day()
+        value = self._daily_factor(day)[0]
+        if value is not None:
+            self._restored = (day.isoformat(), value)
+        elif (restored := getattr(self, "_restored", None)) and restored[0] == day.isoformat():
+            value = restored[1]
+        return value
+
+    def _target_day(self) -> date:
         day = dt_util.now().date()
         if self._key == SENSOR_SOLAR_TOMORROW:
             day += timedelta(days=1)
-        return self._daily_factor(day)[0]
+        return day
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -143,7 +173,5 @@ class MeteocielSolarSensor(CoordinatorEntity[MeteocielCoordinator], SensorEntity
                     for r in upcoming
                 ],
             }
-        day = dt_util.now().date()
-        if self._key == SENSOR_SOLAR_TOMORROW:
-            day += timedelta(days=1)
+        day = self._target_day()
         return {"date": day.isoformat(), "rows": self._daily_factor(day)[1]}

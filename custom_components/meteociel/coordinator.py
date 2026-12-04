@@ -84,7 +84,7 @@ class MeteocielCoordinator(DataUpdateCoordinator[list[ForecastRow]]):
 
     async def _async_update_data(self) -> list[ForecastRow]:
         try:
-            return await self.client.fetch_forecast(
+            rows = await self.client.fetch_forecast(
                 self.source,
                 self.city_id,
                 self.slug,
@@ -98,3 +98,18 @@ class MeteocielCoordinator(DataUpdateCoordinator[list[ForecastRow]]):
                 f"Cannot read {self.label} forecast at {self.url} "
                 f"(model not available for this city, or page layout changed): {err}"
             ) from err
+        return self._keep_past_rows_of_today(rows)
+
+    def _keep_past_rows_of_today(self, rows: list[ForecastRow]) -> list[ForecastRow]:
+        """Prepend today's rows that Météociel already dropped from its page.
+
+        The site only lists upcoming time steps, so late in the day the page
+        no longer holds this morning: keep them from the previous refresh so
+        that the daily values still cover the whole day.
+        """
+        if not rows or not self.data:
+            return rows
+        today = dt_util.now().date()
+        first = rows[0].time
+        past = [r for r in self.data if r.time < first and r.time.date() >= today]
+        return past + rows
