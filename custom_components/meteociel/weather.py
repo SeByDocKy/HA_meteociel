@@ -20,14 +20,15 @@ from homeassistant.const import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.sun import is_up
+from homeassistant.helpers.sun import get_astral_location, is_up
 from homeassistant.util import dt as dt_util
 
 from . import MeteocielConfigEntry
 from .api import ForecastRow
-from .conditions import ICON_ALIASES, SEVERITY, map_condition, solar_factor
+from .conditions import ICON_ALIASES, SEVERITY, map_condition
 from .const import ATTRIBUTION
 from .coordinator import MeteocielCoordinator
+from .solar import daily_factor, row_factor
 
 
 async def async_setup_entry(
@@ -142,7 +143,7 @@ class MeteocielWeather(SingleCoordinatorWeatherEntity[MeteocielCoordinator]):
             "description": row.description if row else None,
             "icon_name": row.icon if row else None,
             "solar_factor": (
-                solar_factor(row.description, row.icon, row.precipitation) if row else None
+                row_factor(row) if row else None
             ),
             "forecast_start": rows[0].time.isoformat() if rows else None,
             "forecast_end": rows[-1].time.isoformat() if rows else None,
@@ -166,6 +167,7 @@ class MeteocielWeather(SingleCoordinatorWeatherEntity[MeteocielCoordinator]):
                 wind_bearing=row.wind_bearing,
                 native_wind_speed=row.wind_speed,
                 native_wind_gust_speed=row.wind_gust,
+                solar_factor=row_factor(row),  # type: ignore[typeddict-unknown-key]
             )
             for row in self._upcoming()
         ]
@@ -176,6 +178,8 @@ class MeteocielWeather(SingleCoordinatorWeatherEntity[MeteocielCoordinator]):
         for row in self._upcoming():
             by_day[row.time.date()].append(row)
 
+        location, _ = get_astral_location(self.hass)
+        all_rows = self._rows
         forecasts: list[Forecast] = []
         for day, rows in sorted(by_day.items()):
             temps = [r.temperature for r in rows if r.temperature is not None]
@@ -204,6 +208,7 @@ class MeteocielWeather(SingleCoordinatorWeatherEntity[MeteocielCoordinator]):
                     native_wind_gust_speed=max(gust) if gust else None,
                     humidity=_clean_number(mean(hum)) if hum else None,
                     native_pressure=_clean_number(mean(pres)) if pres else None,
+                    solar_factor=daily_factor(location, all_rows, day)[0],  # type: ignore[typeddict-unknown-key]
                 )
             )
         return forecasts

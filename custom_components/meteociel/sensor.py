@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -20,8 +19,6 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import MeteocielConfigEntry
-from .api import ForecastRow
-from .conditions import solar_factor
 from .const import (
     ATTRIBUTION,
     SENSOR_LAST_UPDATE,
@@ -30,6 +27,7 @@ from .const import (
     SENSOR_SOLAR_TOMORROW,
 )
 from .coordinator import MeteocielCoordinator
+from .solar import daily_factor, row_factor
 
 NAMES = {
     SENSOR_SOLAR_NOW: "coefficient solaire",
@@ -82,10 +80,6 @@ class MeteocielLastUpdateSensor(CoordinatorEntity[MeteocielCoordinator], SensorE
         }
 
 
-def _row_factor(row: ForecastRow) -> float | None:
-    return solar_factor(row.description, row.icon, row.precipitation)
-
-
 class MeteocielSolarSensor(CoordinatorEntity[MeteocielCoordinator], RestoreSensor):
     """Sunshine weight: 1.0 = clear sky, 0.1 = storm / heavy overcast."""
 
@@ -118,58 +112,8 @@ class MeteocielSolarSensor(CoordinatorEntity[MeteocielCoordinator], RestoreSenso
     # -- daily value ------------------------------------------------------ #
 
     def _daily_factor(self, day: date) -> tuple[float | None, list[dict[str, Any]]]:
-        """Mean factor over the day, weighted by the sunshine each row covers.
-
-        Each row is taken to represent the interval centred on its time and
-        half-way to its neighbours (so a 6-hour "tendances" row at 13:00 covers
-        10:00-16:00). Its weight is the integral of sin(sun elevation) over
-        that interval: night counts for nothing, a cloudy noon counts more than
-        a cloudy early morning, and a 3-hour row weighs more than an hourly one.
-        """
         location, _ = get_astral_location(self.hass)
-        total = weight_sum = 0.0
-        details: list[dict[str, Any]] = []
-        rows = self.coordinator.data or []
-        for index, row in enumerate(rows):
-            if row.time.date() != day:
-                continue
-            before = row.time - rows[index - 1].time if index > 0 else None
-            after = rows[index + 1].time - row.time if index + 1 < len(rows) else None
-            before = before or after or timedelta(hours=1)
-            after = after or before
-            start, end = row.time - before / 2, row.time + after / 2
-            weight = self._sunshine(location, start, end)
-            factor = _row_factor(row)
-            details.append(
-                {
-                    "datetime": row.time.isoformat(),
-                    "description": row.description,
-                    "solar_factor": factor,
-                    "weight": round(weight, 3),
-                }
-            )
-            if factor is None or weight <= 0:
-                continue
-            total += factor * weight
-            weight_sum += weight
-        if weight_sum == 0:
-            return None, details
-        return round(total / weight_sum, 3), details
-
-    @staticmethod
-    def _sunshine(location: Any, start: datetime, end: datetime) -> float:
-        """Integral of max(0, sin(elevation)) over [start, end], in hours."""
-        step = timedelta(minutes=15)
-        total = 0.0
-        t = start + step / 2
-        while t < end:
-            try:
-                elevation = location.solar_elevation(dt_util.as_utc(t))
-            except ValueError:
-                elevation = 0.0
-            total += max(0.0, math.sin(math.radians(elevation))) * 0.25
-            t += step
-        return total
+        return daily_factor(location, self.coordinator.data or [], day)
 
     # -- state ------------------------------------------------------------ #
 
@@ -177,7 +121,7 @@ class MeteocielSolarSensor(CoordinatorEntity[MeteocielCoordinator], RestoreSenso
     def native_value(self) -> float | None:
         if self._key == SENSOR_SOLAR_NOW:
             row = self.coordinator.current_row()
-            return _row_factor(row) if row else None
+            return row_factor(row) if row else None
         day = self._target_day()
         value = self._daily_factor(day)[0]
         if value is not None:
@@ -206,7 +150,7 @@ class MeteocielSolarSensor(CoordinatorEntity[MeteocielCoordinator], RestoreSenso
                     {
                         "datetime": r.time.isoformat(),
                         "description": r.description,
-                        "solar_factor": _row_factor(r),
+                        "solar_factor": row_factor(r),
                     }
                     for r in upcoming
                 ],

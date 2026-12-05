@@ -72,12 +72,14 @@ async def test_full_flow_with_city_choice(hass: HomeAssistant) -> None:
             {"entity_id": state.entity_id, "type": "daily"},
             blocking=True, return_response=True)
         daily = resp[state.entity_id]["forecast"]
-        assert daily and "templow" in daily[0]
+        assert daily and "templow" in daily[0] and "solar_factor" in daily[0]
         resp = await hass.services.async_call(
             "weather", "get_forecasts",
             {"entity_id": state.entity_id, "type": "hourly"},
             blocking=True, return_response=True)
-        assert len(resp[state.entity_id]["forecast"]) == 16
+        hourly = resp[state.entity_id]["forecast"]
+        assert len(hourly) == 16
+        assert {h["solar_factor"] for h in hourly} == {1.0, 0.2}
 
         sensors = hass.states.async_entity_ids("sensor")
         assert len(sensors) == 8, sensors
@@ -191,7 +193,9 @@ async def test_trends_six_hour_rows_toulon(hass: HomeAssistant, freezer) -> None
         resp = await hass.services.async_call(
             "weather", "get_forecasts", {"entity_id": weather.entity_id, "type": "daily"},
             blocking=True, return_response=True)
-        assert len(resp[weather.entity_id]["forecast"]) == 11
+        days = resp[weather.entity_id]["forecast"]
+        assert len(days) == 11
+        assert days[1]["solar_factor"] == float(tomorrow.state)
 
         # Evening refresh: GFS page lost today's daytime rows -> value kept
         evening = True

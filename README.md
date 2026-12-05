@@ -157,6 +157,52 @@ The scale lives in `SOLAR_FACTOR_RULES` (`conditions.py`) and is easy to tune.
   one when a model mixes steps. The `rows` attribute shows the detail. Hourly models give a
   much finer daily factor than the 6-hour trends.
 
+### Solar factor in the forecasts
+
+Every entry returned by `weather.get_forecasts` also carries a `solar_factor` key:
+
+- `type: hourly` → the factor of each time step of the chosen model (1 h for AROME-1h,
+  ICON…, 3 h for GFS, 6 h further out with the trends);
+- `type: daily` → the daily factor (same sunshine-weighted mean as the today/tomorrow
+  sensors), for every day of the forecast.
+
+```yaml
+action: weather.get_forecasts
+target:
+  entity_id: weather.meteociel_toulon_arome_1h
+data:
+  type: hourly
+response_variable: fc
+# fc["weather.meteociel_toulon_arome_1h"].forecast[0] ->
+#   {datetime: ..., condition: partlycloudy, temperature: 12, ..., solar_factor: 0.8}
+```
+
+Template sensor exposing the hourly factors of a model as an attribute (e.g. for a chart or
+an automation):
+
+```yaml
+template:
+  - trigger:
+      - trigger: time_pattern
+        minutes: "/30"
+    action:
+      - action: weather.get_forecasts
+        target:
+          entity_id: weather.meteociel_toulon_arome_1h
+        data:
+          type: hourly
+        response_variable: fc
+    sensor:
+      - name: "Solar factor AROME hourly"
+        state: "{{ fc['weather.meteociel_toulon_arome_1h'].forecast[0].solar_factor }}"
+        attributes:
+          hourly: >
+            {{ fc['weather.meteociel_toulon_arome_1h'].forecast
+               | map(attribute='datetime') | list
+               | zip(fc['weather.meteociel_toulon_arome_1h'].forecast
+                     | map(attribute='solar_factor') | list) | list }}
+```
+
 Example: weight a clear-sky PV estimate (e.g. from Forecast.Solar or your own model):
 
 ```yaml
