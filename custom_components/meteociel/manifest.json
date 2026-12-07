@@ -1,6 +1,7 @@
 {
   "domain": "meteociel",
   "name": "Météociel",
+  "categories": ["weather_alerts.forecasts"],
   "codeowners": ["@SeByDocKy"],
   "config_flow": true,
   "documentation": "https://github.com/SeByDocKy/HA_meteociel",
